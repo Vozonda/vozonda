@@ -11,18 +11,18 @@
     "budget": "node scripts/bundle_budget.cjs"
   },
   "devDependencies": {
-    "@sveltejs/vite-plugin-svelte": "^7.3.1",
-    "@tsconfig/svelte": "^5.0.4",
-    "svelte": "^5.57.3",
-    "svelte-check": "^4.7.7",
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@tsconfig/svelte": "^5.0.9",
+    "svelte": "^5.60.2",
+    "svelte-check": "^4.7.9",
     "typescript": "^5.7.3",
-    "vite": "^8.3.5"
+    "vite": "^8.4.1"
   },
   "dependencies": {
-    "@fontsource-variable/jetbrains-mono": "^5.3.0",
-    "@fontsource-variable/source-serif-4": "^5.3.1",
-    "axe-core": "^4.14.0",
-    "playwright": "^1.64.1",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/source-serif-4": "^5.3.2",
+    "axe-core": "^4.14.1",
+    "playwright": "^1.65.2",
     "qrcode-generator": "^2.0.4"
   }
 }
