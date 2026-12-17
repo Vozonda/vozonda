@@ -14,7 +14,7 @@ const API_PATHS = [
   '/audio', '/auth', '/clips', '/doctor', '/e', '/health', '/img', '/jobs', '/llm', '/llms.txt',
   '/meta', '/music', '/plugins', '/pronunciations', '/providers', '/settings', '/share', '/shows', '/source', '/sources', '/srt',
   '/storage', '/tts', '/vtt', '/watchlist', '/feed.xml', '/docs', '/redoc', '/openapi.json',
-  '/distribution', '/billing', '/feed', '/styles', '/og-default.png', '/update-check'
+  '/distribution', '/billing', '/feed', '/styles', '/og-default.png', '/update-check', '/content'
 ]
 // changeOrigin rewrites the Host header to the API's, so the API cannot tell from it that a request came
 // from another machine (preview runs with --host). Pass the client address on when it is not loopback;

@@ -22,6 +22,10 @@
   let libraryPromise: ReturnType<typeof loadLibraryScreen> | null = null
   const getLibraryScreen = () => (libraryPromise ??= loadLibraryScreen())
 
+  const loadContentScreen = () => import('./lib/components/ContentScreen.svelte').then((m) => m.default)
+  let contentPromise: ReturnType<typeof loadContentScreen> | null = null
+  const getContentScreen = () => (contentPromise ??= loadContentScreen())
+
   const loadFaqScreen = () => import('./lib/components/FaqScreen.svelte').then((m) => m.default)
   let faqPromise: ReturnType<typeof loadFaqScreen> | null = null
   const getFaqScreen = () => (faqPromise ??= loadFaqScreen())
@@ -94,7 +98,7 @@
     approveScript
   } from './lib/api'
 
-  type Screen = 'compose' | 'progress' | 'listen' | 'faq' | 'library' | 'watchlist' | 'about' | 'settings' | 'profile' | 'agents'
+  type Screen = 'compose' | 'progress' | 'listen' | 'faq' | 'library' | 'watchlist' | 'about' | 'settings' | 'profile' | 'agents' | 'content'
 
   let screen = $state<Screen>('compose')
   let url = $state('')
@@ -222,6 +226,14 @@
     } catch {
       watchlists = []
     }
+  }
+
+  function openContent() {
+    stopEvents?.()
+    void getContentScreen()
+    if (location.hash !== '#content') history.pushState(null, '', '#content')
+    screen = 'content'
+    window.scrollTo(0, 0)
   }
 
   async function handleAddWatchlist(entry: { feed_url: string; style: string; format: 'dialog' | 'narration'; language: string; hosts: number }) {
@@ -772,6 +784,10 @@
       } else if (h === '#watchlist') {
         screen = 'watchlist'
         void openWatchlist()
+      } else if (h === '#content') {
+        stopEvents?.()
+        void getContentScreen()
+        screen = 'content'
       } else if (h === '#about' || h.startsWith('#about#') || h.startsWith('#about?')) {
         screen = 'about'
         if (h.includes('#') && h.indexOf('#', 1) !== -1) {
@@ -1235,6 +1251,9 @@
           </button>
         {/if}
         {#if screen === 'compose'}
+          <button type="button" class="header-action mono" onclick={openContent} title="Long sources and book runs">
+            <Icon name="brain" size={13} /> content
+          </button>
           <button type="button" class="header-action mono" onclick={openSettings} title="Open advanced settings">
             <Icon name="sliders" size={13} /> settings
           </button>
@@ -1269,6 +1288,8 @@
       <h1>Set a feed.<br>Wake up to episodes.</h1>
     {:else if screen === 'library'}
       <h1>Everything<br />you've made so far.</h1>
+    {:else if screen === 'content'}
+      <h1>Whole sources,<br />whole episodes.</h1>
     {:else if screen === 'faq'}
       <h1>How it works,<br />straight up.</h1>
     {:else if screen === 'listen' && job}
@@ -1298,6 +1319,14 @@
     />
   {:catch err}
     <p class="mono err" role="alert">// failed to load watchlist &middot; <button onclick={() => { watchlistPromise = null }}>retry</button></p>
+  {/await}
+{:else if screen === 'content'}
+  {#await getContentScreen()}
+    <div class="content-screen mono loading-screen" style="padding: var(--space-6); text-align: center;">// loading content runs...</div>
+  {:then ContentScreen}
+    <ContentScreen onback={leaveHash} />
+  {:catch err}
+    <p class="mono err" role="alert">// failed to load content &middot; <button onclick={() => { contentPromise = null }}>retry</button></p>
   {/await}
 {:else if screen === 'library'}
   {#await getLibraryScreen()}
@@ -1703,6 +1732,7 @@
         <button class="foot-link mono" onclick={goAgents}>agents</button>
         <button class="foot-link mono" onclick={openLibrary}>library</button>
         <button class="foot-link mono" onclick={openWatchlist}>watchlist</button>
+        <button class="foot-link mono" onclick={openContent}>content</button>
       </nav>
       <div class="foot-meta mono tagline">
         {#if meta}<span class="nobrk"><a href="https://vozonda.com/changelog/" target="_blank" rel="noopener" class="dev-link">v{meta.version}</a> ·</span> {/if}<span class="nobrk">sovereign audio overview</span> · <span class="nobrk">nostr-native</span> · <span class="nobrk">multi-engine</span> · <span class="nobrk">open source</span>

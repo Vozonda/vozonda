@@ -84,7 +84,7 @@ Shadows: minimal tactile affordance on interactive form controls (`0 1px 2px rgb
 Form controls (Calm Grid doctrine):
 - Text inputs (`input[type='text']`, `input[type='url']`, `input[type='search']`): 1.5px solid border, subtle 5-8% surface tint matching dropdowns, uniform `--ui-size` font, 44px min-height, and sage green outline on focus.
 - Dropdowns (`select`): 1.5px solid border, subtle 7-8% surface tint background, clear 1.75px stroke chevron arrow. Unmistakable clickability without visual clutter.
-- Segmented Controls & Mode Toggles (`.seg`): Enclosed in a `.seg` container (subtle 4% ink-on-paper tint, 1px hairline border, `var(--radius)`). Buttons inside inherit 2px radius, lowercase mono font, muted `--ink-soft` text for unselected options, and the active state fills with high-contrast accent color (`var(--green)` or style category accent) with inverted `--paper` text (bold 600 weight). Unmistakable tactile state at a glance in both dark and light modes with zero ambiguity.
+- Segmented Controls & Mode Toggles (`.seg`): Enclosed in a `.seg` container (subtle 4% ink-on-paper tint, 1px hairline border, `var(--radius)`). Buttons inside inherit 2px radius, lowercase mono font and muted `--ink-soft` text for unselected options. The active state uses `color-mix(in srgb, var(--green) 12%, var(--paper))`, accent text/border and bold 600 weight, not a solid white/ink block on dark paper. Radio groups support arrow keys, Home/End and a single Tab stop.
 - Dedicated Icon System: Lucide-derived inline SVG icons via `<Icon name="..." />` only. Zero raw Unicode emojis in UI components. Decoration is a defect; icons must be quiet, functional, and inherit `currentColor`.
 - Checkboxes (`input[type='checkbox']`): 17px squared box with `--radius`, sage green `#84B832` fill on checked, and paper checkmark.
 - Sliders (`input[type='range']`): 6px line track, 16px circular grab thumb in `--green` with scale(1.15) on hover/grab.
@@ -93,6 +93,17 @@ Form controls (Calm Grid doctrine):
 - Sticky Quick Launch Bar (Compose): When the user scrolls past the main source input to pick show templates or tweak voices, a compact frosted glass header docks at `top: 0` showing real-time source preview, format badge, and an instant tactile `go` generation button.
 
 Layout:
+- The content screen lives inside the existing app's main landmark and header.
+  It must not nest a second main landmark. Its controls and metadata use the
+  single `--ui-size`, with 44px form actions. Source text uses `dir="auto"`.
+  Only artifacts for completed stages and the selected mode are linked. A
+  simulated writer is explicitly labelled; resume remains available for a
+  script-ready or finished run so valid caches can rebuild a missing export.
+  Content's selected radio and status/mode badges use `--ink` text against
+  their tinted surfaces for AA contrast in both themes. The mode badge uses
+  an 8% ink/paper tint, not the mid-tone `--line` as a fill; green remains the
+  selected border and tint. Profile-load failures remain visible with a retry action; the picker is
+  disabled while loading rather than silently pretending no profiles exist.
 - Page width: `--content-max-width: 880px` for every screen (desktop max-width; responsive down to 320px). One width only: no screen narrows itself (2026-10-02: settings ran at 640px beside an 880px front page). Long prose keeps a readable measure with `max-width: 52ch`-`65ch` on the text, not on the page.
 - Uniform padding: `var(--space-6) var(--space-4)` on all screens
 

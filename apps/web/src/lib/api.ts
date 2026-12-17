@@ -1305,3 +1305,135 @@ export async function retryNostrPublish(jobId: string): Promise<{ job_id: string
   }
   return (await res.json()) as { job_id: string; retried: boolean }
 }
+
+// ---------------------------------------------------------------------------
+// Content engine (full content and book adaptation runs)
+// ---------------------------------------------------------------------------
+
+export interface ContentRunSummary {
+  id: string
+  mode: string
+  status: string
+  current_stage: string | null
+  updated_at: number
+}
+
+export interface ContentStage {
+  name: string
+  status: string
+  detail?: string
+  updated_at?: number
+}
+
+export interface ContentAudioQa {
+  ok?: boolean
+  duration_s?: number
+  mean_volume_db?: number | null
+  max_volume_db?: number | null
+  clipped?: boolean
+  silence?: boolean
+  problems?: string[]
+}
+
+export interface ContentAudio {
+  episode_id: string
+  path?: string
+  rendered?: number
+  reused?: number
+  segment_count?: number
+  script_lines?: number
+  qa?: ContentAudioQa
+}
+
+export interface ContentCoverage {
+  episode_id?: string
+  total_required?: number
+  missed?: number
+  ratio?: number
+  [key: string]: unknown
+}
+
+export interface ContentProfile {
+  profile_id: string
+  label: string
+  tone: string
+  target_minutes: number
+  words_per_minute: number
+  speaker_mode: string
+  script_style?: string
+}
+
+export interface ContentManifest {
+  status?: string
+  error?: string
+  failed_stage?: string | null
+  audio_status?: string
+  audio_reason?: string
+  episodes?: string[]
+  profile?: ContentProfile
+  segments?: number
+  sections?: number
+  chunks?: number
+  inventory_items?: number
+  coverage?: ContentCoverage[]
+  audio?: ContentAudio[]
+  omissions?: string[]
+  elapsed_s?: number
+  [key: string]: unknown
+}
+
+export interface ContentRun extends ContentRunSummary {
+  source_id: string
+  source_hash: string
+  created_at: number
+  settings: Record<string, unknown>
+  manifest: ContentManifest
+  stages: Record<string, ContentStage>
+}
+
+export async function listContentRuns(): Promise<ContentRunSummary[]> {
+  const data = await get<{ runs: ContentRunSummary[] }>('/content/runs')
+  return data.runs ?? []
+}
+
+export async function getContentRun(id: string): Promise<ContentRun> {
+  return await get<ContentRun>(`/content/runs/${encodeURIComponent(id)}`)
+}
+
+export async function listContentProfiles(): Promise<ContentProfile[]> {
+  const data = await get<{ profiles: ContentProfile[] }>('/content/profiles')
+  return data.profiles ?? []
+}
+
+export async function createContentRun(body: {
+  mode: 'full' | 'book'
+  markdown?: string
+  source_path?: string
+  run_id?: string
+  resume?: boolean
+  profile?: string
+}): Promise<{ run_id: string; status: string }> {
+  const res = await fetch(`${API_BASE}/content/runs`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  })
+  if (!res.ok) await throwApiError(res, `HTTP ${res.status}`)
+  return (await res.json()) as { run_id: string; status: string }
+}
+
+export async function resumeContentRun(id: string): Promise<{ run_id: string; status: string }> {
+  const res = await fetch(`${API_BASE}/content/runs/${encodeURIComponent(id)}/resume`, {
+    method: 'POST'
+  })
+  if (!res.ok) await throwApiError(res, `HTTP ${res.status}`)
+  return (await res.json()) as { run_id: string; status: string }
+}
+
+export function contentArtifactUrl(id: string, key: string): string {
+  return `${API_BASE}/content/runs/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(key)}`
+}
+
+export function contentAudioUrl(id: string, episodeId: string): string {
+  return `${API_BASE}/content/runs/${encodeURIComponent(id)}/audio/${encodeURIComponent(episodeId)}`
+}
