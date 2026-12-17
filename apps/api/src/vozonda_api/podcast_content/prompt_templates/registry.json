@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "modes": {
+    "full": "full-1.0.1.json",
+    "book": "book-1.0.1.json"
+  }
+}

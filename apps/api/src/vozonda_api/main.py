@@ -59,6 +59,7 @@ from .pipeline import (
 from .providers import MEDIA_DIR
 from .public_address import public_base
 from .routers.billing import router as billing_router
+from .routers.content import router as content_router
 from .routers.distribution import router as distribution_router
 from .routers.feeds import router as feed_router
 from .settings_store import (
@@ -88,6 +89,11 @@ except Exception:
 @asynccontextmanager
 async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
     store.fail_interrupted()
+    from .podcast_content.config import load_settings as load_content_settings
+    from .podcast_content.store import ContentStore
+
+    content_settings = load_content_settings()
+    ContentStore(content_settings.db_path, content_settings.output_dir).fail_interrupted()
     # ensure billing tables exist (DUE-067)
     try:
         from .billing import init_billing_db
@@ -550,12 +556,15 @@ async def providers() -> dict:
     """List available TTS + LLM providers with health + installation status (#101, #237)."""
     from .providers import LLM_BASE, _probe_installed_engines, llm_fallbacks
 
-    engines = _probe_installed_engines()
+    engines = await asyncio.to_thread(_probe_installed_engines)
 
     # Probe LLM engine
     llm_installed = False
     try:
-        async with httpx.AsyncClient(timeout=3) as c:
+        # Loading the OS certificate store can block on Windows even though
+        # the HTTP operations themselves are async.
+        client = await asyncio.to_thread(httpx.AsyncClient, timeout=3)
+        async with client as c:
             r = await c.get(f"{LLM_BASE}/models")
             llm_installed = r.status_code == 200 or bool(llm_fallbacks())
     except Exception:
@@ -1793,7 +1802,7 @@ def _default_timbre_for(engine: str = "qwen_tts") -> dict:
         "and voice profile fields before submitting a job."
     ),
 )
-async def meta() -> dict:
+def meta() -> dict:
     engine = env("RENDERER", "qwen_tts")
     try:
         from .settings_store import get_setting
@@ -1893,7 +1902,7 @@ async def meta() -> dict:
 
 
 @app.get("/settings")
-async def settings() -> dict:
+def settings() -> dict:
     return {
         "settings": public_settings(),
         "node_v4v_locked": is_node_v4v_address_locked(),
@@ -4120,6 +4129,9 @@ async def delete_job_nostr(job_id: str) -> dict:
 
 # Billing routes (VOZONDA-SPLIT-2: moved to routers/billing.py)
 app.include_router(billing_router)
+
+# Content engine routes (Markdown -> script -> audio, see routers/content.py)
+app.include_router(content_router)
 
 
 def serve(argv: list[str] | None = None) -> None:

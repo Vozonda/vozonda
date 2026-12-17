@@ -60,6 +60,11 @@ def _conn() -> sqlite3.Connection:
 def init_db() -> None:
     with _conn() as c:
         c.executescript(SCHEMA)
+        # The content engine shares this database and this migration pass; its
+        # tables are namespaced content_* so they never mix with job rows.
+        from .podcast_content.store import SCHEMA as CONTENT_SCHEMA
+
+        c.executescript(CONTENT_SCHEMA)
         for col, ddl in [
             ("style", "TEXT DEFAULT 'default'"),
             ("format", "TEXT DEFAULT 'dialog'"),

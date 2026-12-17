@@ -95,6 +95,7 @@ Changelog = "https://github.com/Vozonda/vozonda/blob/main/CHANGELOG.md"
 [project.scripts]
 vozonda = "vozonda_api.main:serve"
 vozonda-api = "vozonda_api.main:serve"
+vozonda-content = "vozonda_api.podcast_content.cli:main"
 
 [tool.ruff]
 line-length = 120

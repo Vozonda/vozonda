@@ -24,10 +24,17 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any
+from collections.abc import Mapping, Sequence
+from typing import Any, TypedDict
 
 
-def _validate_entry(entry: Any) -> dict[str, str | bool] | None:
+class PronunciationEntry(TypedDict):
+    term: str
+    say: str
+    match_case: bool
+
+
+def _validate_entry(entry: object) -> PronunciationEntry | None:
     """Return a cleaned entry dict or ``None`` if invalid."""
     if not isinstance(entry, dict):
         return None
@@ -45,7 +52,7 @@ def _validate_entry(entry: Any) -> dict[str, str | bool] | None:
     return {"term": term, "say": say, "match_case": match_case}
 
 
-def validate_entries(raw: list[Any] | None) -> list[dict[str, str | bool]] | None:
+def validate_entries(raw: object) -> list[PronunciationEntry] | None:
     """Validate a list of pronunciation entries.
 
     Returns a deduplicated (by term, lowercased) list or ``None`` if the
@@ -59,7 +66,7 @@ def validate_entries(raw: list[Any] | None) -> list[dict[str, str | bool]] | Non
     if len(raw) > 500:
         return None
     seen: set[str] = set()
-    result: list[dict[str, str | bool]] = []
+    result: list[PronunciationEntry] = []
     for entry in raw:
         cleaned = _validate_entry(entry)
         if cleaned is None:
@@ -72,7 +79,7 @@ def validate_entries(raw: list[Any] | None) -> list[dict[str, str | bool]] | Non
 
 
 def apply_pronunciations(
-    text: str, pronunciations: list[dict[str, str | bool]] | None
+    text: str, pronunciations: Sequence[Mapping[str, object]] | None
 ) -> str:
     """Replace whole-word occurrences in ``text`` according to ``pronunciations``.
 
@@ -87,7 +94,13 @@ def apply_pronunciations(
     exact = {str(e["term"]): str(e["say"]) for e in pronunciations if e.get("match_case")}
     loose = {str(e["term"]).lower(): str(e["say"]) for e in pronunciations if not e.get("match_case")}
     terms = sorted({str(e["term"]) for e in pronunciations}, key=len, reverse=True)
-    pattern = re.compile(r"(?<!\w)(?:" + "|".join(re.escape(t) for t in terms) + r")(?!\w)", re.IGNORECASE)
+    # Joiners and vowel marks belong to their word too. In particular, do not
+    # rewrite half a Persian compound or add a second vowel to marked text.
+    word = r"[\w\u200c\u200d\u0300-\u036f\u064b-\u065f\u0670]"
+    pattern = re.compile(
+        r"(?<!" + word + r")(?:"
+        + "|".join(re.escape(t) for t in terms) + r")(?!" + word + r")", re.IGNORECASE,
+    )
 
     def _say(m: re.Match[str]) -> str:
         word = m.group(0)
@@ -100,7 +113,7 @@ def apply_pronunciations(
 
 def apply_pronunciations_segments(
     segments: list[dict[str, Any]],
-    pronunciations: list[dict[str, str | bool]] | None,
+    pronunciations: Sequence[Mapping[str, object]] | None,
 ) -> list[dict[str, Any]]:
     """Apply pronunciations to a copy of ``segments``.
 
@@ -120,7 +133,7 @@ def entries_from_global_and_show(
     global_key: str = "tts.pronunciations",
     show_num: str | None = None,
     show_prefix_key: str = "show",
-) -> list[dict[str, str | bool]] | None:
+) -> list[PronunciationEntry] | None:
     """Merge global and per-show pronunciation lists.
 
     Per-show entries (``show.<N>.pronunciations``) are applied *after*
@@ -131,7 +144,7 @@ def entries_from_global_and_show(
     """
     # Load global
     global_raw = get_setting(global_key) if global_key else None
-    global_entries: list[dict[str, str | bool]] = []
+    global_entries: list[PronunciationEntry] = []
     if isinstance(global_raw, str):
         try:
             parsed = json.loads(global_raw)
@@ -153,7 +166,7 @@ def entries_from_global_and_show(
             validated = validate_entries(parsed)
             if validated:
                 # Per-show entries override global by term (case-insensitive)
-                global_by_term: dict[str, dict[str, str | bool]] = {
+                global_by_term: dict[str, PronunciationEntry] = {
                     e["term"].lower(): e for e in global_entries
                 }
                 for entry in validated:

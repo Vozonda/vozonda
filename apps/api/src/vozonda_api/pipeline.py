@@ -97,14 +97,39 @@ async def _terminate_process(proc: asyncio.subprocess.Process) -> None:
     """SIGTERM a subprocess's process group, wait, then SIGKILL survivors.
 
     Signals the whole process group (the renderer runs with
-    start_new_session=True), so children of the renderer die too. Never raises.
+    start_new_session=True), so children of the renderer die too. Windows has
+    no process groups or SIGTERM, so taskkill ends the tree there. Never raises.
     """
     if proc.returncode is not None:
         return
     pid = proc.pid
+    if pid is not None and os.name == "nt":
+        # os.killpg does not exist on Windows; the old code raised
+        # AttributeError here and the renderer kept the GPU after a cancel.
+        try:
+            killer = await asyncio.create_subprocess_exec(
+                "taskkill",
+                "/F",
+                "/T",
+                "/PID",
+                str(pid),
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.DEVNULL,
+            )
+            await killer.wait()
+        except OSError:
+            proc.kill()
+        try:
+            await asyncio.wait_for(proc.wait(), timeout=_TERMINATE_GRACE_S)
+        except TimeoutError:
+            pass
+        except Exception:
+            logger.debug("subprocess wait after taskkill failed", exc_info=True)
+        return
     try:
-        if pid is not None:
-            os.killpg(pid, signal.SIGTERM)
+        kill_group = getattr(os, "killpg", None)
+        if pid is not None and kill_group is not None:
+            kill_group(pid, signal.SIGTERM)
         else:
             proc.terminate()
     except (ProcessLookupError, PermissionError, OSError):
@@ -117,8 +142,8 @@ async def _terminate_process(proc: asyncio.subprocess.Process) -> None:
         logger.debug("subprocess wait after SIGTERM failed", exc_info=True)
     if proc.returncode is None:
         try:
-            if pid is not None:
-                os.killpg(pid, signal.SIGKILL)
+            if pid is not None and kill_group is not None:
+                kill_group(pid, getattr(signal, "SIGKILL", signal.SIGTERM))
             else:
                 proc.kill()
         except (ProcessLookupError, PermissionError, OSError):
@@ -2012,7 +2037,7 @@ async def _voice_local(
         "language": lang_map.get(language, "English"),
         "out": str(wav),
     }
-    cfg_path.write_text(json.dumps(cfg, ensure_ascii=False))
+    cfg_path.write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
 
     try:
         from .settings_store import get_setting as _get_setting
@@ -2036,13 +2061,35 @@ async def _voice_local(
     except Exception:
         logger.warning("voice engine meta write failed for job %s", job_id, exc_info=True)
 
-    # Renderer and interpreter come from the engine's plugin META, so a new
-    # engine is one provider module plus its renderer script.
+    return await render_tts_config(engine, cfg_path, job_id=job_id)
+
+
+async def render_tts_config(
+    engine: str,
+    config_path: Path,
+    *,
+    job_id: str,
+    python: str | None = None,
+    strict: bool = False,
+) -> Path:
+    """Shared voice-stage execution for jobs and segment-based content runs.
+
+    Content owns its stage/cache metadata, not a second core Job. It uses the
+    same plugin lookup, subprocess tracking and cancellation as a core Job.
+    Strict callers must never silently dispatch a different voice engine.
+    """
     from .providers import tts_engines
+
+    cfg = json.loads(config_path.read_text(encoding="utf-8"))
+    wav = Path(cfg["out"])
     here = Path(__file__).resolve().parent
     meta = tts_engines().get(engine)
+    if strict and (meta is None or not getattr(meta, "renderer", "")):
+        raise RuntimeError(f"TTS engine {engine} has no registered renderer")
     renderer = here / (getattr(meta, "renderer", "") or "render_vozonda.py")
     if not renderer.exists():
+        if strict:
+            raise RuntimeError(f"TTS renderer is missing for {engine}")
         renderer = here / "render_vozonda.py"
     render_py = TTS_PY
     try:
@@ -2052,17 +2099,20 @@ async def _voice_local(
         logger.debug("renderer interpreter lookup failed for engine %s", engine, exc_info=True)
 
     proc = await asyncio.create_subprocess_exec(
-        render_py,
+        python or render_py,
         str(renderer),
         "--config",
-        str(cfg_path),
+        str(config_path),
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
         env={**os.environ, "HF_HOME": HF_HOME},
         start_new_session=True,
     )
-    _, _ = await _communicate_tracked(job_id, proc)
-    if proc.returncode != 0 or not wav.exists():
+    _, stderr = await _communicate_tracked(job_id, proc)
+    if proc.returncode != 0 or not wav.is_file() or wav.stat().st_size == 0:
+        if strict:
+            detail = (stderr or b"").decode("utf-8", "replace")[-1000:]
+            raise RuntimeError(f"TTS engine {engine} failed (exit {proc.returncode}): {detail}")
         raise RuntimeError("Text-to-speech generation failed. The voice engine returned an error.")
     return wav
 

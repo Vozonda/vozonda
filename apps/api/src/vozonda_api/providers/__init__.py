@@ -5,6 +5,7 @@ import logging
 import os
 import sys
 from contextvars import ContextVar
+from importlib.util import find_spec
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -272,16 +273,14 @@ async def _probe_uncached(name: str) -> bool:
 
 
 def _probe_installed_engines() -> list[dict]:
-    """Probe which TTS engines are actually installed (#101)."""
+    """List installed packages without importing renderer runtimes (#101).
+
+    This is capability discovery, not a synthesis health check. Importing torch
+    here used to block all API requests during the browser's cold startup.
+    """
     engines: list[dict] = []
 
-    qwen_ok = False
-    try:
-        import qwen_tts  # noqa: F401
-        import torch  # noqa: F401
-        qwen_ok = True
-    except ImportError:
-        pass
+    qwen_ok = _package_present("qwen_tts") and _package_present("torch")
     engines.append({
         "id": "qwen_tts",
         "label": "qwen3_tts (local, best quality)",
@@ -307,12 +306,7 @@ def _probe_installed_engines() -> list[dict]:
         "fix": f"echo 'your_key' > {VOZONDA_SECRETS_DIR / 'mistral_api.key'}",
     })
 
-    piper_ok = False
-    try:
-        import piper  # noqa: F401
-        piper_ok = True
-    except ImportError:
-        pass
+    piper_ok = _package_present("piper")
     engines.append({
         "id": "piper",
         "label": "piper (CPU, multi-lingual open source)",
@@ -320,13 +314,8 @@ def _probe_installed_engines() -> list[dict]:
         "fix": "uv sync --extra tts-piper",
     })
 
-    kokoro_ok = False
+    kokoro_ok = _package_present("kokoro_onnx")
     kokoro_url = env("KOKORO_URL", "")
-    try:
-        import kokoro_onnx  # noqa: F401
-        kokoro_ok = True
-    except ImportError:
-        pass
     if kokoro_url:
         kokoro_ok = True
     else:
@@ -375,6 +364,15 @@ def _probe_installed_engines() -> list[dict]:
                             "license": meta.license, "commercial_use": meta.commercial_use,
                             "renderer": meta.renderer, "location": _location(meta)})
     return engines
+
+
+def _package_present(name: str) -> bool:
+    if name in sys.modules:
+        return sys.modules[name] is not None
+    try:
+        return find_spec(name) is not None
+    except (ImportError, ValueError):
+        return False
 
 
 def _location(meta: object) -> str:
