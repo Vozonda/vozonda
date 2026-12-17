@@ -17,3 +17,5 @@ apps/api/src/vozonda_api/public_address\.py$:(ip_network\("(100\.64|10\.0|172\.1
 apps/api/tests/test_reach_model\.py$:(example\.ts\.net|100\.100\.1\.2|192\.168\.1\.5)
 # docs/distribution.md: the generic scope table row and a placeholder Tailscale name
 docs/distribution\.md$:(\| `private-network` \||<machine>\.<tailnet>\.ts\.net)
+# LocalText2Voice rejects this generic private-network URL in a parameterized test.
+^apps/api/tests/test_content_localtext2voice\.py$:^\s*"https://example\.com", "http://192\.168\.1\.2", "file:///tmp/voice", "http://127\.0\.0\.1/v1/audio/speech",\s*$

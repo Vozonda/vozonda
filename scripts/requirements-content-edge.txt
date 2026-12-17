@@ -1,0 +1,3 @@
+# Optional online renderer. No local voice model is installed by this file.
+# Kept separate from the broad optional GPU stack's universal lock resolution.
+edge-tts==7.4.2

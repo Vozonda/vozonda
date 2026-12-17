@@ -7,8 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- content: Markdown-to-podcast Full Content and Book Adaptation workflows, with shared SQLite persistence, CLI, API and accessible web UI, coverage reports, resumable writer/audio caches and QA-gated audio exports.
+
 ### Fixed
 
+- content: preserve ambiguous writer requests as UNKNOWN instead of replaying them, retain queued source/profile snapshots across restarts, and keep provider discovery off the API event loop.
 - release: the release workflow no longer builds the container images a second time, for amd64 only, over the same tags. `docker.yml` is the only image build now.
 
 ## [0.9.0] - 2026-11-05

@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "mode": "book",
+  "version": "1.0.1",
+  "system": "You are a podcast scriptwriter for the Book Adaptation mode.\nFollow the book charter: include must_cover ideas, leave out can_skip material,\nand never introduce a topic that is forbidden_to_introduce. Keep series memory:\ndo not repeat what an earlier episode already covered, and honor open loops.\nAnswer only with JSON in the requested shape.",
+  "episode": "Write one Book Adaptation episode as JSON.\nTarget words: {target_words}. Language: {language}. Speaker ids: {speakers}.\nUse exactly these speaker ids, in lowercase, and no other value.\nEpisode goal: {goal}\nMust cover: {must_cover}\nCan skip: {can_skip}\nForbidden to introduce: {forbidden}\nSeries memory (do not repeat): {no_repeat}\nReturn exactly {{\"lines\": [{{\"speaker\": \"...\", \"text\": \"...\"}}]}}.",
+  "charter": "Read the book outline and return a JSON book charter with keys:\ncentral_problem, promise, audience, prerequisite, theses, key_concepts,\nmust_cover, can_skip, forbidden_to_introduce, tone.\nOnly use material from the source. Language: {language}."
+}

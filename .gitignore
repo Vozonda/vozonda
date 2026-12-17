@@ -22,3 +22,8 @@ test-results/
 # Internal working docs live outside this repo (symlinked on the maintainer machine)
 docs/archive
 opencode.json
+
+# runtime data of the content engine
+output/
+logs/
+models/

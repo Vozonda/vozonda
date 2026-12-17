@@ -11,6 +11,7 @@ if os.path.isdir(_src) and _src not in sys.path:
 
 import socket
 import tempfile
+import threading
 
 _TMP = tempfile.mkdtemp(prefix="vozonda-tests-")
 # Starlette's TestClient sends "Host: testserver"; it is a local client here (access.py counts any
@@ -50,10 +51,29 @@ for _v in _PATH_VARS:
     # (asyncio internals) stay allowed.
 _real_connect = socket.socket.connect
 _real_connect_ex = socket.socket.connect_ex
+_socketpair_state = threading.local()
+
+
+if os.name == "nt":
+    _real_socketpair = socket.socketpair
+
+    def _windows_socketpair(*args, **kwargs):
+        # Windows implements asyncio's self-pipe with a loopback connection.
+        # Permit only socketpair construction, not arbitrary local endpoints.
+        previous = getattr(_socketpair_state, "active", False)
+        _socketpair_state.active = True
+        try:
+            return _real_socketpair(*args, **kwargs)
+        finally:
+            _socketpair_state.active = previous
+
+    socket.socketpair = _windows_socketpair
 
 
 def _guard(addr):
     if isinstance(addr, tuple):
+        if getattr(_socketpair_state, "active", False) and str(addr[0]) in ("127.0.0.1", "::1"):
+            return
         raise ConnectionRefusedError(f"network disabled in tests: {addr[0]}:{addr[1]}")
 
 
@@ -172,7 +192,7 @@ def _path_guard():
     import vozonda_api.jobs as _jobs
 
     failures: list[str] = []
-    tempdir = Path(_tf.gettempdir())
+    tempdir = Path(_tf.gettempdir()).resolve()
 
     for name, value in (
         ("jobs.DB_PATH", getattr(_jobs, "DB_PATH", None)),
@@ -189,7 +209,7 @@ def _path_guard():
         except OSError:
             resolved = p  # dead link or similar
         # Allowed: under temp dir, /dev/shm, or the specific test temp dir
-        if resolved.is_relative_to(tempdir) or resolved == Path(_TMP):
+        if resolved.is_relative_to(tempdir) or resolved == Path(_TMP).resolve():
             continue
         failures.append(f"{name}: {p} not under {tempdir}")
 

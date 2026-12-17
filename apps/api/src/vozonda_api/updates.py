@@ -9,6 +9,7 @@ the install itself would need control over Docker, which means root on the host.
 """
 from __future__ import annotations
 
+import asyncio
 import os
 import re
 import time
@@ -66,7 +67,9 @@ async def _latest() -> dict | None:
         return _cache["release"]
     release = None
     try:
-        async with httpx.AsyncClient(timeout=5.0, follow_redirects=True) as client:
+        # Certificate-store setup is synchronous, including in AsyncClient.
+        prepared = await asyncio.to_thread(httpx.AsyncClient, timeout=5.0, follow_redirects=True)
+        async with prepared as client:
             r = await client.get(RELEASES_API, headers={"Accept": "application/vnd.github+json",
                                                         "User-Agent": "vozonda-update-check"})
         if r.status_code == 200:

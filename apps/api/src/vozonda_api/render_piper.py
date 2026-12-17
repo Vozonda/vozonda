@@ -1,6 +1,7 @@
 import argparse
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -9,7 +10,7 @@ import time
 from pathlib import Path
 
 import numpy as np
-import soundfile as sf
+import soundfile as sf  # type: ignore[import-not-found, import-untyped]  # Optional audio dependency has no stubs.
 
 
 def _env(name: str, default: str | None = None) -> str | None:
@@ -67,7 +68,7 @@ def main():
     ap.add_argument("--config", required=True)
     args = ap.parse_args()
 
-    cfg = json.loads(Path(args.config).read_text())
+    cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
     segments = cfg["segments"]
     voices = cfg.get("voices", {})
     gap_ms = int(cfg.get("gap_ms", 380))
@@ -82,11 +83,19 @@ def main():
     t0 = time.time()
     done = 0
 
-    piper_bin = shutil.which("piper")
+    piper_bin = shutil.which(cfg.get("piper_binary") or "piper")
     if not piper_bin:
-        venv_piper = Path(sys.executable).parent / "piper"
-        if venv_piper.exists():
-            piper_bin = str(venv_piper)
+        for name in ("piper.exe", "piper"):
+            venv_piper = Path(sys.executable).parent / name
+            if not cfg.get("piper_binary") and venv_piper.is_file():
+                piper_bin = str(venv_piper)
+                break
+    if not piper_bin:
+        raise RuntimeError("Piper binary is not installed; refusing to synthesize test audio")
+    explicit_model = cfg.get("piper_model")
+    if explicit_model and not Path(explicit_model).is_file():
+        raise RuntimeError("Configured Piper model is missing; no download attempted")
+    synthesis = cfg.get("piper_options", {})
 
     for i, seg in enumerate(segments):
         spk = seg.get("speaker", "A")
@@ -95,7 +104,8 @@ def main():
         text = re.sub(r'\([a-zA-Z0-9\s_,-]+\)', '', text).strip()
         vc = voices.get(spk, {})
         timbre = vc if isinstance(vc, str) else (vc.get("timbre") or DEFAULT_VOICE)
-        text_hash = hashlib.sha256(f"{text}_{timbre}".encode()).hexdigest()[:10]
+        identity = json.dumps([text, timbre, explicit_model, synthesis], sort_keys=True)
+        text_hash = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:10]
         cache = cache_dir / f"{i:04d}_{spk}_{text_hash}.wav"
         if not text:
             turn_durations.append(0.0)
@@ -108,24 +118,37 @@ def main():
         else:
             model_name = VOICE_MODELS.get(timbre, VOICE_MODELS[DEFAULT_VOICE])
 
-            if piper_bin:
+            if explicit_model:
+                model = Path(explicit_model)
+            elif cfg.get("allow_model_download", True):
                 model = ensure_model(model_name, data_dir())
+            else:
+                model = data_dir() / f"{model_name}.onnx"
+                if not model.is_file():
+                    raise RuntimeError("Piper model is missing and model downloads are disabled")
+            text_path = cache.with_suffix(".txt")
+            text_path.write_text(text, encoding="utf-8")
+            command = [piper_bin, "--model", str(model), "-i", str(text_path), "--output_file", str(cache)]
+            for key, flag in (
+                ("length_scale", "--length-scale"),
+                ("sentence_silence", "--sentence-silence"),
+                ("noise_scale", "--noise-scale"),
+                ("noise_w", "--noise-w-scale"),
+            ):
+                if key in synthesis:
+                    command.extend([flag, str(float(synthesis[key]))])
+            try:
                 proc = subprocess.run(
-                    [piper_bin, "--model", str(model), "--output_file", str(cache)],
-                    input=text.encode("utf-8"),
+                    command,
                     capture_output=True,
                     check=False,
+                    env={**os.environ, "PYTHONUTF8": "1"},
                 )
-                if proc.returncode != 0 or not cache.exists():
-                    raise RuntimeError(f"Piper execution failed: {proc.stderr.decode('utf-8')}")
-            else:
-                # Mock synthesis for CPU verification when piper standalone binary is absent
-                sr = 22050
-                dur = max(0.5, len(text) * 0.05)
-                samples = int(sr * dur)
-                t = np.linspace(0, dur, samples, endpoint=False)
-                wav = (0.1 * np.sin(2 * np.pi * 220 * t)).astype(np.float32)
-                sf.write(cache, wav, sr)
+            finally:
+                text_path.unlink(missing_ok=True)
+            if proc.returncode != 0 or not cache.exists():
+                cache.unlink(missing_ok=True)
+                raise RuntimeError(f"Piper execution failed: {proc.stderr.decode('utf-8', 'replace')}")
 
             wav, sr = sf.read(cache, dtype="float32")
             if wav.ndim > 1:
